@@ -8,9 +8,6 @@ format:
     number-sections: true
     code-fold: true
     embed-resources: true
-  typst:
-    toc: true
-    number-sections: true
 jupyter: python3
 execute:
   warning: false
