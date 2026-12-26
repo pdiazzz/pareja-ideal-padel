@@ -1,19 +1,23 @@
 ---
-title: "La pareja ideal: predecir la compatibilidad en el pádel profesional"
+title: "Caso Práctico: Diseño de un Proyecto de Análisis de Datos Deportivos"
+subtitle: "Programación y Análisis de Datos Deportivos, Máster en Análisis de Datos Deportivos"
 author: "Pablo Díaz Merchante"
+date: "2026-12-26"
 lang: es
-format:
-  html:
-    toc: true
-    number-sections: true
-    code-fold: true
-    embed-resources: true
+format: docx
 jupyter: python3
 execute:
+  echo: false
   warning: false
 ---
 
-## Objetivo del análisis
+**Repositorio de GitHub:** <https://github.com/pdiazzz/pareja-ideal-padel>
+
+## 1. Título del caso práctico
+
+**La pareja ideal: predecir la compatibilidad en el pádel profesional**
+
+## 2. Objetivo del análisis
 
 **Pregunta principal:** ¿se puede predecir el rendimiento de una pareja de pádel que todavía no ha jugado junta a partir del perfil individual de cada jugador?
 
@@ -26,9 +30,11 @@ De ella salen dos preguntas secundarias:
 
 El análisis daría a jugadores y entrenadores una estimación objetiva antes de decidir. También serviría a clubes y federaciones para formar equipos.
 
+**Originalidad.** Muchos análisis de pádel se centran en jugadores o en parejas que ya compiten juntas. Esta propuesta intenta estimar cómo rendiría una pareja que todavía no existe, para ayudar a decidir antes del cambio de compañero.
+
 **Hipótesis de partida:** dos jugadores complementarios rinden por encima de lo que indica la suma de sus niveles individuales.
 
-## Datos necesarios
+## 3. Datos necesarios
 
 El proyecto combina tres fuentes, unidas por un identificador único de jugador.
 
@@ -42,9 +48,22 @@ El proyecto combina tres fuentes, unidas por un identificador único de jugador.
 
 **Viabilidad.** El plan gratuito solo da los resultados de los últimos seis meses, suficiente para probar el proceso. El histórico completo requiere el plan Plus ([19 € al mes](https://padelapi.org/)), y bastaría con un mes para descargarlo. El perfil se limitaría a los 150 primeros de cada ranking para que la revisión manual sea asumible.
 
+**Recogida de perfiles.** El lado de juego y la mano dominante se anotarían a partir de la ficha pública de cada jugador. Si falta el dato, se comprobaría viendo un partido en vídeo. Cada fila del CSV indicaría la fuente y la fecha de consulta.
+
+**Calendario.** El proyecto se completaría en unas ocho semanas:
+
+| Semanas | Tarea |
+|:-----|:-------------------------|
+| 1-2 | Descargar los partidos y recoger los perfiles |
+| 3 | Limpiar y comprobar los datos |
+| 4 | Calcular las variables derivadas |
+| 5-6 | Crear y validar los modelos |
+| 7 | Preparar los gráficos y el informe |
+| 8 | Revisar los resultados con un entrenador |
+
 **Uso responsable.** Solo se emplean datos deportivos públicos. Antes de hacer webscraping se revisarían las condiciones de uso y el archivo `robots.txt`, y se espaciarían las peticiones.
 
-## Transformaciones y limpieza
+## 4. Transformaciones y limpieza
 
 El trabajo se haría en Python con `pandas`. El mayor riesgo es identificar mal a un jugador, porque ese error se arrastra a todas sus parejas.
 
@@ -70,7 +89,7 @@ El trabajo se haría en Python con `pandas`. El mayor riesgo es identificar mal 
 
 Todas se calcularían solo con información anterior a cada partido. Así el modelo no utiliza datos del futuro.
 
-## Análisis y herramientas
+## 5. Análisis y herramientas
 
 La idea central es comparar dos modelos: uno que solo conoce el nivel de los jugadores y otro que añade su complementariedad. Si el segundo predice mejor, la compatibilidad importa.
 
@@ -110,11 +129,36 @@ Reglas:
 - No presentes las asociaciones como causas.
 ```
 
+**Ejemplo de uso.** Los datos y el texto siguientes son **inventados** y solo muestran el formato esperado. El modelo entregaría al LLM un JSON como este:
+
+```json
+{
+  "pareja": "Jugador A y Jugador B",
+  "prob_victoria_pct": 58,
+  "margen_error_pct": 7,
+  "lados_habituales_distintos": true,
+  "elo_medio_pareja": 1620,
+  "elo_medio_rivales": 1575,
+  "partidos_juntos": 0,
+  "diferencia_edad_anios": 11
+}
+```
+
+Y el entrenador recibiría un informe de este tipo:
+
+> **1. Valoración general.** La probabilidad de victoria estimada es del 58 %, con un margen de error de 7 puntos. La pareja parte con una ligera ventaja, pero no es segura.
+>
+> **2. Puntos fuertes.** Cada jugador ocupa su lado habitual, así que ninguno tendría que cambiar de posición. Además, su Elo medio (1620) supera al de sus rivales (1575).
+>
+> **3. Riesgos o dudas.** Han jugado 0 partidos juntos, por lo que la conclusión es provisional. También hay 11 años de diferencia de edad, y el modelo no permite saber si eso les perjudica.
+>
+> **4. Recomendación práctica.** Usar los primeros partidos para ensayar la coordinación y volver a calcular la estimación cuando haya más datos.
+
 **Justificación.** El entrenador necesita una explicación clara, no una tabla de coeficientes. Redactar a mano un informe por cada combinación posible llevaría demasiado tiempo. Las reglas reducen el riesgo de que el LLM invente datos.
 
 **Control de calidad.** Un script comprobaría que las cifras del texto coinciden con las del JSON, y una persona revisaría cada informe antes de entregarlo.
 
-## Visualización y comunicación
+## 6. Visualización y comunicación
 
 Cada gráfico responde a una pregunta concreta del entrenador.
 
@@ -128,49 +172,12 @@ Cada gráfico responde a una pregunta concreta del entrenador.
 
 Los resultados se presentarían en dos formatos:
 
-- **Informe reproducible en Quarto** (HTML y PDF), con introducción, metodología, resultados, limitaciones y conclusiones. El código y los gráficos van integrados y se actualizan al volver a generarlo.
+- **Informe reproducible en Quarto** (Word), con introducción, metodología, resultados, limitaciones y conclusiones. El código y los gráficos van integrados en el archivo `.qmd` y se actualizan al volver a generarlo.
 - **Dashboard sencillo en Streamlit**, donde el entrenador elige dos jugadores y ve su compatibilidad estimada, el margen de error y el informe del LLM.
 
 Las librerías serían `matplotlib` y `seaborn` para el informe, `plotly` para el dashboard y `networkx` para la red.
 
-## Gestión del proyecto
-
-### Organización
-
-```text
-pareja-ideal-padel/
-├── README.md            objetivo, instalación y uso
-├── requirements.txt     librerías y versiones
-├── .gitignore           excluye datos pesados y claves
-├── data/
-│   ├── raw/             datos originales, nunca se modifican
-│   └── processed/       datos limpios
-├── scripts/
-│   ├── 01_importar.py
-│   ├── 02_limpiar.py
-│   ├── 03_variables.py
-│   ├── 04_modelo.py
-│   └── 05_informe_llm.py
-├── reports/
-│   └── informe.qmd      informe Quarto
-└── logs/
-```
-
-### Git y GitHub
-
-- Rama `main` siempre estable y una rama por etapa, por ejemplo `limpieza` o `modelo`.
-- Commits pequeños y descriptivos: «Unifica nombres de jugadores duplicados».
-- Pull requests para revisar cada etapa e issues para las tareas pendientes.
-- La clave de la API se guarda en un archivo `.env` que no se sube al repositorio.
-- Los datos descargados tampoco se publican: las condiciones de Padel API no permiten redistribuirlos.
-
-### Errores y logs
-
-- `try/except` en las descargas y en la lectura de ficheros, con reintentos si la API falla o se supera el límite de peticiones (error 429).
-- Módulo `logging` para registrar fecha, etapa, filas leídas, filas eliminadas y errores.
-- Comprobaciones automáticas tras la limpieza: cuatro jugadores distintos por partido, ningún partido duplicado y fechas válidas. Si una falla, el proceso se detiene.
-
-## Ejemplo reproducible con datos simulados
+### Ejemplo reproducible con datos simulados
 
 ::: {.callout-important}
 Los datos de este apartado son **inventados** y generados por código. Sirven para enseñar cómo funcionaría el análisis. No dicen nada sobre jugadores reales ni confirman la hipótesis.
@@ -178,11 +185,14 @@ Los datos de este apartado son **inventados** y generados por código. Sirven pa
 
 Se simulan 80 jugadores, cada uno con un nivel y un lado preferido, que forman parejas al azar. Se ha fijado de antemano que jugar en lados distintos ayuda y que una pareja mejora en sus primeros partidos juntos. El ejercicio consiste en comprobar si el método detecta esos dos efectos. Para simplificar, el nivel de cada jugador se da por conocido; con datos reales habría que estimarlo con el Elo.
 
+El código que genera los datos, los gráficos y la tabla está en el archivo `informe.qmd` del repositorio.
+
 ```{python}
 #| label: simulacion
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from IPython.display import Markdown
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss
 
@@ -232,7 +242,7 @@ largo = pd.concat([lado_a, lado_b], ignore_index=True)
 largo["sinergia"] = 100 * (largo["gana"] - largo["esperado"])
 ```
 
-### Victorias esperadas frente a reales
+#### Victorias esperadas frente a reales
 
 Cada punto es una pareja con al menos 20 partidos. Las que están por encima de la línea ganan más de lo que indica su nivel: tienen sinergia positiva.
 
@@ -256,7 +266,7 @@ ax.legend()
 plt.show()
 ```
 
-### Curva de adaptación
+#### Curva de adaptación
 
 La sinergia se compara con la media de todas las parejas. Las que llevan pocos partidos juntas quedan por debajo de cero. Las barras indican el margen de error.
 
@@ -276,7 +286,7 @@ ax.set(xlabel="Partidos jugados juntos", ylabel="Sinergia (puntos porcentuales)"
 plt.show()
 ```
 
-### ¿Mejora la predicción al añadir la complementariedad?
+#### ¿Mejora la predicción al añadir la complementariedad?
 
 Se entrena con el primer 80 % de los partidos y se evalúa con el resto. Una pérdida logarítmica (*log loss*) menor significa mejores predicciones.
 
@@ -293,8 +303,47 @@ for nombre, columnas in {"Base: solo nivel": ["dif_nivel"],
     modelo = LogisticRegression(C=1e6).fit(X, entreno["gana_a"])
     resultados[nombre] = log_loss(prueba["gana_a"], modelo.predict_proba(X_prueba)[:, 1])
 
-pd.DataFrame({"Log loss": resultados}).round(3)
+tabla = "| Modelo | Log loss |\n|:--|--:|\n"
+tabla += "\n".join(f"| {nombre} | {valor:.3f} |".replace(".", ",") for nombre, valor in resultados.items())
+Markdown(tabla)
 ```
+
+## 7. Gestión del proyecto
+
+### Organización
+
+```text
+pareja-ideal-padel/
+├── README.md            objetivo, instalación y uso
+├── requirements.txt     librerías y versiones
+├── .gitignore           excluye datos pesados y claves
+├── data/
+│   ├── raw/             datos originales, nunca se modifican
+│   └── processed/       datos limpios
+├── scripts/
+│   ├── 01_importar.py
+│   ├── 02_limpiar.py
+│   ├── 03_variables.py
+│   ├── 04_modelo.py
+│   └── 05_informe_llm.py
+├── reports/
+│   └── informe.qmd      informe Quarto
+└── logs/
+```
+
+### Git y GitHub
+
+- Rama `main` siempre estable y una rama por etapa, por ejemplo `limpieza` o `modelo`.
+- Commits pequeños y descriptivos: «Unifica nombres de jugadores duplicados».
+- Pull requests para revisar cada etapa e issues para las tareas pendientes.
+- La clave de la API se guarda en un archivo `.env` que no se sube al repositorio.
+- Los datos descargados tampoco se publican: las condiciones de Padel API no permiten redistribuirlos.
+
+### Errores y logs
+
+- `try/except` en las descargas y en la lectura de ficheros, con reintentos si la API falla o se supera el límite de peticiones (error 429).
+- Módulo `logging` para registrar fecha, etapa, filas leídas, filas eliminadas y errores.
+- Comprobaciones automáticas tras la limpieza: cuatro jugadores distintos por partido, ningún partido duplicado y fechas válidas. Si una falla, el proceso se detiene.
 
 ## Conclusiones
 
