@@ -30,10 +30,10 @@ Hacen falta [Python](https://www.python.org/downloads/) y [Quarto](https://quart
 
 ```bash
 pip install -r requirements.txt
-quarto render reports/informe.qmd --to html
+quarto render reports/informe.qmd
 ```
 
-El resultado es `reports/informe.html`. Para obtener el PDF, cambia `html` por `typst`.
+El resultado es `reports/informe.docx`.
 
 ## Flujo de trabajo
 
