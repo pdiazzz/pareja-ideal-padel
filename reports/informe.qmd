@@ -1,0 +1,312 @@
+---
+title: "La pareja ideal: predecir la compatibilidad en el pádel profesional"
+author: "Pablo Díaz Merchante"
+lang: es
+format:
+  html:
+    toc: true
+    number-sections: true
+    code-fold: true
+    embed-resources: true
+  typst:
+    toc: true
+    number-sections: true
+jupyter: python3
+execute:
+  warning: false
+---
+
+## Objetivo del análisis
+
+**Pregunta principal:** ¿se puede predecir el rendimiento de una pareja de pádel que todavía no ha jugado junta a partir del perfil individual de cada jugador?
+
+De ella salen dos preguntas secundarias:
+
+- ¿Qué pesa más en el éxito de una pareja: el nivel de cada jugador o que sus perfiles se complementen?
+- ¿Cuántos partidos necesita una pareja nueva para alcanzar su máximo nivel (Prime)?
+
+**Relevancia deportiva.** El pádel profesional se juega siempre en parejas y los cambios de compañero son frecuentes. Hoy se deciden sobre todo por intuición, afinidad personal y ranking. Elegir mal cuesta puntos, posición en los cuadros e ingresos.
+
+El análisis daría a jugadores y entrenadores una estimación objetiva antes de decidir. También serviría a clubes y federaciones para formar equipos.
+
+**Hipótesis de partida:** dos jugadores complementarios rinden por encima de lo que indica la suma de sus niveles individuales.
+
+## Datos necesarios
+
+El proyecto combina tres fuentes, unidas por un identificador único de jugador.
+
+| Variables | Fuente | Formato |
+|------------------------------------|----------------------|--------------|
+| Partidos: fecha, torneo, categoría, ronda, los cuatro jugadores, marcador y ganador | [Padel API](https://padelapi.org/docs) | JSON |
+| Ranking: posición y puntos de cada jugador por fecha | Padel API, contrastada con el [ranking de la FIP](https://www.padelfip.com/es/fip-rankings/) (webscraping) | JSON y HTML |
+| Perfil: lado de juego (derecha o revés), mano dominante, fecha de nacimiento y altura | Fichas públicas de jugadores, completadas a mano | CSV propio |
+
+**Periodo y muestra.** Se usarían los partidos desde 2018, en categoría masculina y femenina. Padel API ofrece desde ese año los cuadros completos de los niveles de torneo que cubre; antes solo tiene las finales.
+
+**Viabilidad.** El plan gratuito solo da los resultados de los últimos seis meses, suficiente para probar el proceso. El histórico completo requiere el plan Plus ([19 € al mes](https://padelapi.org/)), y bastaría con un mes para descargarlo. El perfil se limitaría a los 150 primeros de cada ranking para que la revisión manual sea asumible.
+
+**Uso responsable.** Solo se emplean datos deportivos públicos. Antes de hacer webscraping se revisarían las condiciones de uso y el archivo `robots.txt`, y se espaciarían las peticiones.
+
+## Transformaciones y limpieza
+
+El trabajo se haría en Python con `pandas`. El mayor riesgo es identificar mal a un jugador, porque ese error se arrastra a todas sus parejas.
+
+| Problema previsto | Solución |
+|----------------------------------|--------------------------------------|
+| Un mismo jugador escrito de varias formas (tildes, apodos, segundo apellido) | Normalizar el texto, comparar nombres con `rapidfuzz` y revisar a mano los casos dudosos |
+| La pareja A-B aparece también como B-A | Crear un `id_pareja` con los dos identificadores ordenados |
+| Partidos duplicados entre fuentes | `drop_duplicates()` por fecha, torneo, ronda y jugadores |
+| Valores nulos en altura, mano o lado | Buscar en otra fuente. Si no aparece, usar la categoría «desconocido» o la mediana, con una columna que lo indique |
+| Retiradas y partidos no disputados | Marcarlos y excluirlos del modelo |
+| Fechas y marcadores en formatos distintos | `to_datetime()` y separar el marcador en sets y juegos |
+| Jugadores que cambian de lado según el compañero | Guardar el lado por pareja y periodo, no solo por jugador |
+
+### Variables derivadas
+
+- **Nivel individual:** puntuación Elo de cada jugador, actualizada tras cada partido.
+- **Nivel de la pareja:** media de los dos Elo y diferencia entre ambos.
+- **Lados compatibles:** si cada jugador ocupa su lado habitual.
+- **Combinación de manos:** diestro-diestro, diestro-zurdo o zurdo-zurdo.
+- **Diferencias de edad y de altura** entre los dos compañeros.
+- **Rodaje:** número de partidos que la pareja ha jugado junta.
+- **Sinergia:** porcentaje de victorias real menos el esperado según el Elo de los cuatro jugadores.
+
+Todas se calcularían solo con información anterior a cada partido. Así el modelo no utiliza datos del futuro.
+
+## Análisis y herramientas
+
+La idea central es comparar dos modelos: uno que solo conoce el nivel de los jugadores y otro que añade su complementariedad. Si el segundo predice mejor, la compatibilidad importa.
+
+1. **Análisis descriptivo.** Duración media de las parejas, frecuencia de cambios y porcentaje de victorias por combinación de lados y manos. Librerías: `pandas` y `seaborn`.
+2. **Modelo base.** Regresión logística que predice la victoria solo con la diferencia de Elo entre parejas. Librería: `scikit-learn`.
+3. **Modelo de compatibilidad.** Regresión logística y Random Forest con todas las variables derivadas. Librería: `scikit-learn`.
+4. **Validación.** Entrenamiento con las temporadas antiguas y prueba con la más reciente, evaluando los primeros 15 partidos de parejas nuevas. Métricas: log loss, Brier score y AUC.
+5. **Interpretación.** Importancia por permutación para saber qué variables pesan más.
+6.  **Curva de adaptación.** Evolución de la sinergia según los partidos jugados juntos.
+
+**Limitaciones.** Las parejas no se forman al azar: los buenos jugadores se eligen entre sí. Por eso el modelo detecta asociaciones, no causas. Además, el nivel de un jugador que apenas ha cambiado de compañero es difícil de separar del de su pareja.
+
+### Uso de un LLM
+
+El LLM **no calcula ni predice**. Recibe los resultados del modelo y los convierte en un informe breve para el entrenador.
+
+Prompt propuesto:
+
+```text
+Actúa como analista de datos de un equipo profesional de pádel.
+Escribe para un entrenador sin conocimientos de estadística.
+
+Te doy en JSON los resultados de un modelo para una posible pareja:
+{datos_pareja}
+
+Redacta un informe de 200 palabras como máximo con estos apartados:
+1. Valoración general: probabilidad de victoria estimada y su margen de error.
+2. Dos puntos fuertes de la pareja.
+3. Dos riesgos o dudas.
+4. Una recomendación práctica para los primeros partidos.
+
+Reglas:
+- Usa solo los datos del JSON. No añadas información externa sobre los jugadores.
+- Cita la cifra en la que se apoya cada afirmación.
+- Si falta un dato, escribe "dato no disponible".
+- Si la pareja tiene pocos datos, avisa de que la conclusión es provisional.
+- No presentes las asociaciones como causas.
+```
+
+**Justificación.** El entrenador necesita una explicación clara, no una tabla de coeficientes. Redactar a mano un informe por cada combinación posible llevaría demasiado tiempo. Las reglas reducen el riesgo de que el LLM invente datos.
+
+**Control de calidad.** Un script comprobaría que las cifras del texto coinciden con las del JSON, y una persona revisaría cada informe antes de entregarlo.
+
+## Visualización y comunicación
+
+Cada gráfico responde a una pregunta concreta del entrenador.
+
+| Gráfico | Qué responde |
+|----------------------------------|--------------------------------------|
+| Mapa de calor jugador × jugador | ¿Qué combinaciones tienen mayor compatibilidad estimada? |
+| Dispersión: victorias esperadas frente a reales | ¿Qué parejas rinden por encima o por debajo de su nivel? |
+| Línea: sinergia según partidos juntos | ¿Cuánto tarda una pareja en adaptarse? |
+| Barras: importancia de las variables | ¿Qué características pesan más? |
+| Red de jugadores conectados por sus parejas | ¿Quién ha jugado con quién? |
+
+Los resultados se presentarían en dos formatos:
+
+- **Informe reproducible en Quarto** (HTML y PDF), con introducción, metodología, resultados, limitaciones y conclusiones. El código y los gráficos van integrados y se actualizan al volver a generarlo.
+- **Dashboard sencillo en Streamlit**, donde el entrenador elige dos jugadores y ve su compatibilidad estimada, el margen de error y el informe del LLM.
+
+Las librerías serían `matplotlib` y `seaborn` para el informe, `plotly` para el dashboard y `networkx` para la red.
+
+## Gestión del proyecto
+
+### Organización
+
+```text
+pareja-ideal-padel/
+├── README.md            objetivo, instalación y uso
+├── requirements.txt     librerías y versiones
+├── .gitignore           excluye datos pesados y claves
+├── data/
+│   ├── raw/             datos originales, nunca se modifican
+│   └── processed/       datos limpios
+├── scripts/
+│   ├── 01_importar.py
+│   ├── 02_limpiar.py
+│   ├── 03_variables.py
+│   ├── 04_modelo.py
+│   └── 05_informe_llm.py
+├── reports/
+│   └── informe.qmd      informe Quarto
+└── logs/
+```
+
+### Git y GitHub
+
+- Rama `main` siempre estable y una rama por etapa, por ejemplo `limpieza` o `modelo`.
+- Commits pequeños y descriptivos: «Unifica nombres de jugadores duplicados».
+- Pull requests para revisar cada etapa e issues para las tareas pendientes.
+- La clave de la API se guarda en un archivo `.env` que no se sube al repositorio.
+- Los datos descargados tampoco se publican: las condiciones de Padel API no permiten redistribuirlos.
+
+### Errores y logs
+
+- `try/except` en las descargas y en la lectura de ficheros, con reintentos si la API falla o se supera el límite de peticiones (error 429).
+- Módulo `logging` para registrar fecha, etapa, filas leídas, filas eliminadas y errores.
+- Comprobaciones automáticas tras la limpieza: cuatro jugadores distintos por partido, ningún partido duplicado y fechas válidas. Si una falla, el proceso se detiene.
+
+## Ejemplo reproducible con datos simulados
+
+::: {.callout-important}
+Los datos de este apartado son **inventados** y generados por código. Sirven para enseñar cómo funcionaría el análisis. No dicen nada sobre jugadores reales ni confirman la hipótesis.
+:::
+
+Se simulan 80 jugadores, cada uno con un nivel y un lado preferido, que forman parejas al azar. Se ha fijado de antemano que jugar en lados distintos ayuda y que una pareja mejora en sus primeros partidos juntos. El ejercicio consiste en comprobar si el método detecta esos dos efectos. Para simplificar, el nivel de cada jugador se da por conocido; con datos reales habría que estimarlo con el Elo.
+
+```{python}
+#| label: simulacion
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import log_loss
+
+azar = np.random.default_rng(2026)  # semilla fija: siempre salen los mismos datos
+
+N_JUGADORES, N_PAREJAS, N_PARTIDOS = 80, 150, 6000
+nivel = azar.normal(1500, 120, N_JUGADORES)
+lado = azar.choice(["derecha", "revés"], N_JUGADORES)
+
+parejas = np.array([azar.choice(N_JUGADORES, 2, replace=False) for _ in range(N_PAREJAS)])
+nivel_pareja = nivel[parejas].mean(axis=1)
+lados_distintos = (lado[parejas[:, 0]] != lado[parejas[:, 1]]).astype(int)
+
+
+def prob_elo(diferencia):
+    return 1 / (1 + 10 ** (-diferencia / 400))
+
+
+rodaje = np.zeros(N_PAREJAS, dtype=int)
+filas = []
+while len(filas) < N_PARTIDOS:
+    # Las parejas debutan poco a poco: se empieza con 30 y se acaba con todas
+    activas = 30 + (N_PAREJAS - 30) * len(filas) // N_PARTIDOS
+    a, b = azar.choice(activas, 2, replace=False)
+    if set(parejas[a]) & set(parejas[b]):
+        continue  # un jugador no puede enfrentarse a sí mismo
+    # Efectos fijados: +60 por lados distintos y -80 al debutar, que se va reduciendo
+    extra = [60 * lados_distintos[p] - 80 * np.exp(-rodaje[p] / 10) for p in (a, b)]
+    dif = nivel_pareja[a] - nivel_pareja[b]
+    filas.append({
+        "pareja_a": a, "pareja_b": b, "dif_nivel": dif,
+        "dif_lados": lados_distintos[a] - lados_distintos[b],
+        "rodaje_a": rodaje[a], "rodaje_b": rodaje[b],
+        "esperado": prob_elo(dif),
+        "gana_a": int(azar.random() < prob_elo(dif + extra[0] - extra[1])),
+    })
+    rodaje[[a, b]] += 1
+
+partidos = pd.DataFrame(filas)
+
+# Una fila por pareja y partido
+lado_a = partidos[["pareja_a", "rodaje_a", "esperado", "gana_a"]].set_axis(
+    ["pareja", "rodaje", "esperado", "gana"], axis=1)
+lado_b = pd.DataFrame({"pareja": partidos["pareja_b"], "rodaje": partidos["rodaje_b"],
+                       "esperado": 1 - partidos["esperado"], "gana": 1 - partidos["gana_a"]})
+largo = pd.concat([lado_a, lado_b], ignore_index=True)
+largo["sinergia"] = 100 * (largo["gana"] - largo["esperado"])
+```
+
+### Victorias esperadas frente a reales
+
+Cada punto es una pareja con al menos 20 partidos. Las que están por encima de la línea ganan más de lo que indica su nivel: tienen sinergia positiva.
+
+```{python}
+#| label: fig-esperado-real
+#| fig-cap: "Victorias esperadas y reales de cada pareja (datos simulados)"
+#| fig-alt: "Dispersión de victorias esperadas y reales por pareja, según si sus jugadores ocupan lados distintos o el mismo"
+con_datos = largo[largo.groupby("pareja")["gana"].transform("size") >= 20]
+resumen = 100 * con_datos.groupby("pareja")[["esperado", "gana"]].mean()
+resumen["distintos"] = lados_distintos[resumen.index]
+
+fig, ax = plt.subplots(figsize=(7, 4.5))
+for valor, color, marca, texto in [(1, "#1f77b4", "o", "Lados distintos"),
+                                   (0, "#d95f02", "^", "Mismo lado")]:
+    grupo = resumen[resumen["distintos"] == valor]
+    ax.scatter(grupo["esperado"], grupo["gana"], color=color, marker=marca,
+               alpha=0.75, label=texto)
+ax.axline((50, 50), slope=1, color="gray", linestyle="--", label="Rinde según su nivel")
+ax.set(xlabel="Victorias esperadas (%)", ylabel="Victorias reales (%)")
+ax.legend()
+plt.show()
+```
+
+### Curva de adaptación
+
+La sinergia se compara con la media de todas las parejas. Las que llevan pocos partidos juntas quedan por debajo de cero. Las barras indican el margen de error.
+
+```{python}
+#| label: fig-adaptacion
+#| fig-cap: "Sinergia según los partidos jugados juntos (datos simulados)"
+#| fig-alt: "Línea de la sinergia media según los partidos jugados por la pareja"
+tramos = largo[largo["rodaje"] < 60].copy()
+tramos["tramo"] = tramos["rodaje"] // 5 * 5
+curva = tramos.groupby("tramo")["sinergia"].agg(["mean", "sem"])
+
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.errorbar(curva.index + 2, curva["mean"], yerr=1.96 * curva["sem"],
+            marker="o", capsize=3, color="#1f77b4")
+ax.axhline(0, color="gray", linestyle="--")
+ax.set(xlabel="Partidos jugados juntos", ylabel="Sinergia (puntos porcentuales)")
+plt.show()
+```
+
+### ¿Mejora la predicción al añadir la complementariedad?
+
+Se entrena con el primer 80 % de los partidos y se evalúa con el resto. Una pérdida logarítmica (*log loss*) menor significa mejores predicciones.
+
+```{python}
+#| label: tbl-modelos
+#| tbl-cap: "Comparación de los dos modelos (datos simulados)"
+corte = int(len(partidos) * 0.8)
+entreno, prueba = partidos.iloc[:corte], partidos.iloc[corte:]
+
+resultados = {}
+for nombre, columnas in {"Base: solo nivel": ["dif_nivel"],
+                         "Compatibilidad: nivel y lados": ["dif_nivel", "dif_lados"]}.items():
+    X, X_prueba = entreno[columnas] / 100, prueba[columnas] / 100
+    modelo = LogisticRegression(C=1e6).fit(X, entreno["gana_a"])
+    resultados[nombre] = log_loss(prueba["gana_a"], modelo.predict_proba(X_prueba)[:, 1])
+
+pd.DataFrame({"Log loss": resultados}).round(3)
+```
+
+## Conclusiones
+
+La propuesta permitiría estimar la compatibilidad de una pareja antes de que juegue y separar lo que aporta el nivel de lo que aporta la complementariedad. Si con datos reales el modelo de compatibilidad no superase al modelo base, también sería una respuesta útil: indicaría que basta con fijarse en el nivel de cada jugador.
+
+El siguiente paso sería probar el proceso con los seis meses de resultados del plan gratuito antes de descargar el histórico completo.
+
+## Fuentes
+
+- [Padel API: planes y condiciones](https://padelapi.org/)
+- [Padel API: documentación, cobertura y límites](https://padelapi.org/docs)
+- [Federación Internacional de Pádel: ranking](https://www.padelfip.com/es/fip-rankings/)
